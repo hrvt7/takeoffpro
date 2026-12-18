@@ -2,11 +2,12 @@
  * QuotePortal — Public client-facing quote view
  *
  * Served at /q/:token — no authentication required.
- * Fetches the quote snapshot from Supabase quote_shares by token
- * and allows the client to accept the quote.
+ * Fetches the sanitized public snapshot (quote_public) via the get_quote_share
+ * RPC and allows the client to accept the quote (accept_quote_share RPC).
+ * The full internal quote (pricing params, raw costs) never reaches this page.
  */
 import React, { useState, useEffect } from 'react'
-import { loadQuoteByToken, acceptQuoteShare } from '../supabase.js'
+import { loadQuoteByToken, acceptQuoteShare, validateAcceptName } from '../supabase.js'
 
 // ── Design tokens (light-mode for client-facing, professional) ────────────────
 const C = {
@@ -125,14 +126,20 @@ export default function QuotePortal({ token }) {
 
   const handleAccept = async () => {
     const name = clientName.trim()
-    if (!name) { setNameError('Kérjük, add meg a nevedet.'); return }
+    const invalid = validateAcceptName(name)
+    if (invalid) { setNameError(invalid); return }
     setNameError('')
     setAccepting(true)
     try {
-      await acceptQuoteShare(token, name)
-      setState('accepted')
-    } catch (err) {
-      setNameError('Hiba történt: ' + err.message)
+      const accepted = await acceptQuoteShare(token, name)
+      if (accepted) {
+        setShareData(prev => ({ ...prev, accepted_by_name: name }))
+        setState('accepted')
+      } else {
+        setNameError('Az ajánlat már nem fogadható el (lejárt vagy korábban elfogadták). Kérjük, frissítsd az oldalt.')
+      }
+    } catch {
+      setNameError('Az elfogadás rögzítése nem sikerült. Kérjük, próbáld újra pár perc múlva.')
     } finally {
       setAccepting(false)
     }
@@ -143,12 +150,17 @@ export default function QuotePortal({ token }) {
   if (state === 'expired') return <ErrorState type="expired" />
   if (state === 'accepted') return <SuccessState company={shareData?.company_data} clientName={shareData?.accepted_by_name || clientName} />
 
-  const { quote_data: q, company_data: company } = shareData
+  const { quote_public: q, company_data: company } = shareData
 
+  // Minden szám a quote_public.totals-ból jön (a kliens PDF-fel azonos számítás,
+  // a felár a szerelési díjba olvasztva — lásd utils/publicQuoteSnapshot.js).
+  const totals    = q.totals || {}
   const vatPct    = q.vatPercent != null ? Number(q.vatPercent) : 27
-  const netto     = q.gross || 0
-  const vat       = Math.round(netto * vatPct / 100)
-  const brutto    = netto + vat
+  const netto     = totals.net || 0
+  const vat       = totals.vat || 0
+  const brutto    = totals.gross || 0
+  const isLaborOnly = q.outputMode === 'labor_only'
+  const createdDate = q.createdAt ? new Date(q.createdAt).toLocaleDateString('hu-HU') : ''
 
   return (
     <div style={{ minHeight: '100vh', background: C.bg, fontFamily: 'Inter, sans-serif' }}>
@@ -159,12 +171,14 @@ export default function QuotePortal({ token }) {
             ? <span style={{ fontWeight: 700, fontSize: 16, color: C.text }}>{company.name}</span>
             : <span style={{ fontWeight: 700, fontSize: 16, color: C.text }}>Ajánlat</span>
           }
-          <span style={{ marginLeft: 12, fontSize: 12, color: C.textSub, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: '2px 8px' }}>
-            #{q.id}
-          </span>
+          {q.quoteNumber && (
+            <span style={{ marginLeft: 12, fontSize: 12, color: C.textSub, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: '2px 8px' }}>
+              #{q.quoteNumber}
+            </span>
+          )}
         </div>
         <div style={{ fontSize: 12, color: C.textMuted }}>
-          {new Date(q.createdAt || q.created_at).toLocaleDateString('hu-HU')}
+          {createdDate}
         </div>
       </div>
 
@@ -172,7 +186,7 @@ export default function QuotePortal({ token }) {
 
         {/* ── Title ──────────────────────────────────────────────────────── */}
         <h1 style={{ fontSize: 26, fontWeight: 800, color: C.text, margin: '0 0 4px' }}>
-          {q.projectName || q.project_name || 'Árajánlat'}
+          {q.projectName || 'Árajánlat'}
         </h1>
         {q.clientName && (
           <p style={{ fontSize: 14, color: C.textSub, margin: '0 0 24px' }}>Megrendelő: <strong style={{ color: C.text }}>{q.clientName}</strong></p>
@@ -183,8 +197,12 @@ export default function QuotePortal({ token }) {
           <KpiCard label="Nettó összeg" value={fmt(netto)} />
           <KpiCard label="ÁFA" value={`${vatPct}%`} />
           <KpiCard label="Bruttó összeg" value={fmt(brutto)} accent={C.accent} />
-          {q.totalHours > 0 && <KpiCard label="Munkaidő" value={`${q.totalHours} ó`} />}
+          {totals.hours > 0 && <KpiCard label="Munkaidő" value={`${totals.hours} ó`} />}
         </div>
+
+        {q.modeNote && (
+          <p style={{ fontSize: 13, color: C.textSub, margin: '0 0 20px', lineHeight: 1.6 }}>{q.modeNote}</p>
+        )}
 
         {/* ── Financial breakdown ─────────────────────────────────────────── */}
         <div style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: 12, marginBottom: 20, overflow: 'hidden' }}>
@@ -193,16 +211,16 @@ export default function QuotePortal({ token }) {
           </div>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <tbody>
-              {q.totalMaterials > 0 && (
+              {!isLaborOnly && totals.materialsNet > 0 && (
                 <tr style={{ borderBottom: `1px solid ${C.border}` }}>
                   <td style={{ padding: '12px 20px', fontSize: 13, color: C.textSub }}>Anyagköltség</td>
-                  <td style={{ padding: '12px 20px', fontSize: 13, fontWeight: 600, color: C.text, textAlign: 'right' }}>{fmt(q.totalMaterials)}</td>
+                  <td style={{ padding: '12px 20px', fontSize: 13, fontWeight: 600, color: C.text, textAlign: 'right' }}>{fmt(totals.materialsNet)}</td>
                 </tr>
               )}
-              {q.totalLabor > 0 && (
+              {totals.laborNet > 0 && (
                 <tr style={{ borderBottom: `1px solid ${C.border}` }}>
-                  <td style={{ padding: '12px 20px', fontSize: 13, color: C.textSub }}>Munkadíj</td>
-                  <td style={{ padding: '12px 20px', fontSize: 13, fontWeight: 600, color: C.text, textAlign: 'right' }}>{fmt(q.totalLabor)}</td>
+                  <td style={{ padding: '12px 20px', fontSize: 13, color: C.textSub }}>{isLaborOnly ? 'Szerelési munkadíj' : 'Szerelési díj'}</td>
+                  <td style={{ padding: '12px 20px', fontSize: 13, fontWeight: 600, color: C.text, textAlign: 'right' }}>{fmt(totals.laborNet)}</td>
                 </tr>
               )}
               <tr style={{ borderBottom: `1px solid ${C.border}` }}>

@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { buildQuoteRow } from './utils/quoteMapping.js'
+import { buildPublicQuoteSnapshot } from './utils/publicQuoteSnapshot.js'
 
 // ── Env validation ──────────────────────────────────────────────────────────
 const SUPABASE_URL  = import.meta.env.VITE_SUPABASE_URL
@@ -314,7 +315,10 @@ export async function createQuoteShare(quote, companyData = {}) {
     .insert({
       quote_id: quote.id,
       user_id: user.id,
+      // quote_data: teljes belső objektum — csak a tulajdonos olvashatja (RLS owner_all)
       quote_data: quote,
+      // quote_public: whitelist pillanatkép — ezt kapja az ügyfél a get_quote_share RPC-n át
+      quote_public: buildPublicQuoteSnapshot(quote),
       company_data: companyData,
     })
     .select('token')
@@ -327,41 +331,50 @@ export async function createQuoteShare(quote, companyData = {}) {
 /**
  * Loads a quote share by its public token.
  * No authentication required — used by the client portal.
+ * Goes through the `get_quote_share` SECURITY DEFINER RPC: anon has no direct
+ * table access, and only the sanitized `quote_public` snapshot is returned.
  *
  * @param {string} token
- * @returns {{ quote_data, company_data, status, expires_at, accepted_by_name } | null}
+ * @returns {{ quote_public, company_data, status, expires_at, accepted_by_name, accepted_at } | null}
+ *   null if the token is unknown, expired, or the share has no public snapshot yet.
  */
 export async function loadQuoteByToken(token) {
   if (!supabaseConfigured) return null
-  const { data, error } = await supabase
-    .from('quote_shares')
-    .select('quote_data, company_data, status, expires_at, accepted_by_name, accepted_at')
-    .eq('token', token)
-    .single()
+  const { data, error } = await supabase.rpc('get_quote_share', { p_token: token })
   if (error) return null
-  return data
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row || !row.quote_public) return null
+  return row
+}
+
+/** Same rule as accept_quote_share() in the DB: trimmed, 2–120 chars, no control chars. */
+export function validateAcceptName(name) {
+  const n = String(name ?? '').trim()
+  if (n.length < 2) return 'Kérjük, add meg a teljes nevedet (legalább 2 karakter).'
+  if (n.length > 120) return 'A név legfeljebb 120 karakter lehet.'
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001F\u007F-\u009F]/.test(n)) return 'A név nem tartalmazhat vezérlőkaraktert.'
+  return null
 }
 
 /**
  * Marks a quote share as accepted by the client.
- * No authentication required — uses the public RLS policy.
+ * No authentication required — uses the `accept_quote_share` RPC, which only
+ * touches status / accepted_at / accepted_by_name on a pending, non-expired share.
  * After acceptance, fires a best-effort notification to the contractor.
  *
  * @param {string} token
  * @param {string} acceptedByName — Client's name
+ * @returns {boolean} true if accepted now; false if already accepted / expired / invalid
  */
 export async function acceptQuoteShare(token, acceptedByName) {
   if (!supabaseConfigured) throw new Error('Supabase nincs konfigurálva.')
-  const { error } = await supabase
-    .from('quote_shares')
-    .update({
-      status: 'accepted',
-      accepted_at: new Date().toISOString(),
-      accepted_by_name: acceptedByName,
-    })
-    .eq('token', token)
-    .eq('status', 'pending')
+  const { data: accepted, error } = await supabase.rpc('accept_quote_share', {
+    p_token: token,
+    p_name: String(acceptedByName ?? '').trim(),
+  })
   if (error) throw error
+  if (accepted !== true) return false
 
   // Best-effort email notification to contractor — errors are silently ignored
   // so the acceptance flow is never blocked by a missing email config.
@@ -375,4 +388,5 @@ export async function acceptQuoteShare(token, acceptedByName) {
   } catch {
     // Non-critical — acceptance already recorded above
   }
+  return true
 }
