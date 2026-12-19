@@ -5,3 +5,7 @@ dist/
 *.log
 .vercel
 test-results/
+
+# Valódi ügyféltervek (benchmark) — soha ne commitold
+tests/fixtures/real/*
+!tests/fixtures/real/ground_truth.template.json

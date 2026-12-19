@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "lint": "eslint src/ --ext .js,.jsx",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "bench:pdf": "node scripts/bench-pdf.mjs"
   },
   "dependencies": {
     "@sentry/react": "^10.47.0",

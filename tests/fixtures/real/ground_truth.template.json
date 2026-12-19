@@ -1,0 +1,25 @@
+{
+  "_leiras": "Másold ground_truth.json néven ebbe a mappába, a PDF-ek mellé. A mappa tartalma (a sablon kivételével) .gitignore-ban van — ügyféltervek nem kerülhetnek a repóba. Koordináták PDF-pontban (1/72 hüvelyk), a 0°-os oldal bal-felső sarkától. 'template' = a kijelölt minta téglalapja (egy példány körül, kis ráhagyással). 'count' = kézzel számolt darab. 'points' opcionális: a példányok középpontjai — ha megadod, valódi precision/recall számolható, különben csak darabszám-eltérés. 'dxf' blokk a későbbi bench:dxf-hez (blokknév vagy kategória → darab).",
+  "files": {
+    "pelda_lakas_E1.pdf": {
+      "pages": {
+        "1": {
+          "categories": {
+            "dugalj": {
+              "count": 23,
+              "template": { "x": 412.5, "y": 288.0, "w": 14.0, "h": 14.0 },
+              "points": [[419.5, 295.0], [520.1, 295.2]]
+            },
+            "kapcsolo": {
+              "count": 9,
+              "template": { "x": 300.0, "y": 150.0, "w": 10.0, "h": 12.0 }
+            }
+          }
+        }
+      }
+    }
+  },
+  "dxf": {
+    "pelda_lakas_E1.dxf": { "DUGALJ": 23, "Kapcsoló": 9 }
+  }
+}
