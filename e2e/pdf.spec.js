@@ -273,3 +273,35 @@ test('reopening a saved PDF plan restores calculation state', async ({ page }) =
   await expect(page.locator('text=összeomlott')).toHaveCount(0)
   await expect(page.locator('[data-testid="sidebar-nav-projektek"]')).toBeVisible()
 })
+
+// ─── Ground truth export (fejlesztői kapcsoló) ───────────────────────────────
+test('GT export button downloads ground_truth.json from seeded PDF markers', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tp_gt_export', '1'))
+  await seedPdfWorkspaceData(page)
+
+  await page.locator('[data-testid="sidebar-nav-projektek"]').click()
+  await page.locator('[data-testid="project-card"]').first().click()
+  const planCard = page.locator('[data-testid="plan-card"]').first()
+  await planCard.locator('button', { hasText: /Megnyitás|Szerkesztés|Munkaterület/ }).click()
+  await expect(page.locator('[data-testid="workspace-container"]')).toBeVisible({ timeout: 15_000 })
+
+  const btn = page.locator('[data-testid="gt-export"]')
+  await expect(btn).toBeVisible({ timeout: 10_000 })
+  const [download] = await Promise.all([page.waitForEvent('download'), btn.click()])
+  expect(download.suggestedFilename()).toBe('ground_truth.json')
+  const gt = JSON.parse(readFileSync(await download.path(), 'utf-8'))
+  const file = Object.values(gt.files)[0]
+  expect(file.pages['1'].categories['ASM-001'].count).toBe(2)
+  expect(file.pages['1'].categories['ASM-003'].count).toBe(1)
+})
+
+test('GT export button is hidden without the developer flag', async ({ page }) => {
+  await seedPdfWorkspaceData(page)
+  await page.locator('[data-testid="sidebar-nav-projektek"]').click()
+  await page.locator('[data-testid="project-card"]').first().click()
+  const planCard = page.locator('[data-testid="plan-card"]').first()
+  await planCard.locator('button', { hasText: /Megnyitás|Szerkesztés|Munkaterület/ }).click()
+  await expect(page.locator('[data-testid="workspace-container"]')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('[data-testid="workspace-container"]')).toContainText('2 assembly', { timeout: 10_000 })
+  await expect(page.locator('[data-testid="gt-export"]')).toHaveCount(0)
+})

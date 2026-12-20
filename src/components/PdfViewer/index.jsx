@@ -2,6 +2,7 @@ import React, { useState, useRef, useCallback, useEffect } from 'react'
 import { COUNT_CATEGORIES, CategoryDropdown, AssemblyDropdown, CABLE_TRAY_COLOR } from '../DxfViewer/DxfToolbar.jsx'
 import EstimationPanel from '../EstimationPanel.jsx'
 import { filterDuplicateHits, dedupeRadiusFromTemplate } from '../../utils/autoSymbolDedupe.js'
+import { buildGroundTruth, isGroundTruthExportEnabled } from '../../utils/groundTruthExport.js'
 import { savePlanAnnotations, getPlanAnnotations } from '../../data/planStore.js'
 import { createMarker } from '../../utils/markerModel.js'
 import { renderPageImageData } from '../../utils/templateMatching.js'
@@ -108,7 +109,9 @@ export default function PdfViewerPanel({ file, style, planId, projectId, onCreat
   const [autoSymbolAreaRect, _setAutoSymbolAreaRect] = useState(null) // screen coords during area selection
   const autoSymbolAreaRectRef = useRef(null)
   const setAutoSymbolAreaRect = (v) => { autoSymbolAreaRectRef.current = v; _setAutoSymbolAreaRect(v) }
-  const autoSymbolTemplateRef = useRef(null) // { cropData, w, h } cropped template RGBA
+  const autoSymbolTemplateRef = useRef(null) // { cropData, w, h, docRect } cropped template RGBA
+  const gtTemplatesRef = useRef({}) // ground truth export: tételkulcs → oldal → minta téglalap (PDF pt)
+  const [gtExportEnabled] = useState(isGroundTruthExportEnabled)
   const autoSymbolStartRef = useRef(null) // mouse down position during picking
   const autoSymbolWorkerRef = useRef(null) // Web Worker instance
   const [batchSearching, setBatchSearching] = useState(false)
@@ -850,7 +853,7 @@ export default function PdfViewerPanel({ file, style, planId, projectId, onCreat
         cropCtx.drawImage(fullCanvas, ax, ay, tW, tH, 0, 0, tW, tH)
         const croppedData = cropCtx.getImageData(0, 0, tW, tH)
         // Store raw RGBA for worker (worker does its own toGray)
-        autoSymbolTemplateRef.current = { cropData: croppedData.data, w: tW, h: tH }
+        autoSymbolTemplateRef.current = { cropData: croppedData.data, w: tW, h: tH, docRect: { x: canvasX, y: canvasY, w: canvasW, h: canvasH } }
         setAutoSymbolRect(null)
         // Go to area selection phase
         setAutoSymbolPhase('areaSelect')
@@ -1170,6 +1173,30 @@ export default function PdfViewerPanel({ file, style, planId, projectId, onCreat
       background: C.bg, borderRadius: 10, border: `1px solid ${C.border}`,
       ...style,
     }}>
+      {/* Fejlesztői ground truth export (?gt=1 vagy localStorage tp_gt_export=1) — bench:pdf mérési alaphoz */}
+      {gtExportEnabled && (
+        <button
+          data-testid="gt-export"
+          title="A felvett markerek exportja ground_truth.json-ként a bench:pdf méréshez"
+          onClick={() => {
+            const gt = buildGroundTruth(markersRef.current, gtTemplatesRef.current, file?.name || 'terv.pdf')
+            const blob = new Blob([JSON.stringify(gt, null, 2)], { type: 'application/json' })
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = 'ground_truth.json'
+            a.click()
+            setTimeout(() => URL.revokeObjectURL(url), 1000)
+          }}
+          style={{
+            position: 'absolute', right: 12, bottom: 12, zIndex: 30,
+            padding: '6px 10px', borderRadius: 6, border: `1px solid ${C.border}`,
+            background: C.bgCard, color: C.text, fontSize: 12, cursor: 'pointer',
+          }}
+        >
+          GT export
+        </button>
+      )}
       {/* Toolbar */}
       <PdfToolbar
         activeTool={activeTool} onToolChange={t => { setActiveTool(t); activeStartRef.current = null }}
@@ -1273,6 +1300,11 @@ export default function PdfViewerPanel({ file, style, planId, projectId, onCreat
             minDist: dedupeRadiusFromTemplate(autoSymbolTemplateRef.current, 300 / 72),
           })
           if (skipped > 0) console.info(`[AutoSymbol] ${skipped} találat kihagyva: már van marker a helyén`)
+          const docRect = autoSymbolTemplateRef.current?.docRect
+          if (docRect) {
+            const gtKey = asm ? asm.id : resolvedCategory
+            gtTemplatesRef.current[gtKey] = { ...(gtTemplatesRef.current[gtKey] || {}), [pageNum]: docRect }
+          }
           for (const hit of kept) {
             markersRef.current.push(createMarker({
               x: hit.x, y: hit.y, pageNum,
