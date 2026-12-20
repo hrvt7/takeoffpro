@@ -127,13 +127,15 @@ function CustomTakeoffRow({ row, onDelete, meta, onMetaChange }) {
 // ─── Takeoff row ──────────────────────────────────────────────────────────────
 export default function TakeoffRow({ asmId, qty, variantId, wallSplits, assemblies, onSplitChange, onVariantChange, onAsmChange, unitCostByWall, isHighlighted, onDelete, memoryTier, signalType, row, customMeta, onCustomMetaChange, onRowHover, isVisible, onToggleVisibility }) {
   const [hovered, setHovered] = useState(false)
+  // Minden hook a korai return ELŐTT (rules-of-hooks): ha egy sor custom ↔ assembly
+  // között vált, a feltételes hook-hívás eltolná a hook-sorrendet.
+  const [asmDropdownOpen, setAsmDropdownOpen] = useState(false)
 
   // ── Custom row render (hooks called above, safe) ──
   if (row?._sourceType === 'custom') {
     return <CustomTakeoffRow row={row} onDelete={onDelete} meta={customMeta} onMetaChange={onCustomMetaChange} />
   }
 
-  const [asmDropdownOpen, setAsmDropdownOpen] = useState(false)
   const asm = assemblies.find(a => a.id === asmId)
   const variants = assemblies.filter(a => a.variantOf === asmId)
   // Main assemblies only (no variants) for the override dropdown
