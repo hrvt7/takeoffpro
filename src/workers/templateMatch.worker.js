@@ -360,11 +360,9 @@ self.onmessage = (e) => {
     allHits.sort((a, b) => b.score - a.score)
     const hits = nonMaxSuppression(allHits, Math.max(trimW, trimH), Math.max(trimW, trimH), 0.5)
 
-    // Adjust coords for trim offset
-    for (const h of hits) {
-      h.x -= offX
-      h.y -= offY
-    }
+    // A találat koordinátája már a kivágott (trimmed) minta középpontja a teljes
+    // képen — ez maga a szimbólum közepe. Korábban itt levontuk a vágási
+    // ráhagyást (offX/offY), ami a markert balra-fel tolta (H4).
 
     // 8. Hue post-filter: reject hits where the color doesn't match the template.
     // Only active when the template has a clear dominant color (high saturation).
@@ -431,8 +429,8 @@ self.onmessage = (e) => {
       finalHits = hits.filter(hit => {
         // Sample patch at hit position (hit.x/y are center coords in full-image space)
         // Convert back to top-left for patch extraction
-        const px = Math.round(hit.x + offX - trimW / 2)
-        const py = Math.round(hit.y + offY - trimH / 2)
+        const px = Math.round(hit.x - trimW / 2)
+        const py = Math.round(hit.y - trimH / 2)
         // Count colored pixels and build hue histogram for the patch
         const BUCKETS = 12
         const patchBuckets = new Uint32Array(BUCKETS)
