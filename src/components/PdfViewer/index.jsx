@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react'
 import { COUNT_CATEGORIES, CategoryDropdown, AssemblyDropdown, CABLE_TRAY_COLOR } from '../DxfViewer/DxfToolbar.jsx'
 import EstimationPanel from '../EstimationPanel.jsx'
+import { filterDuplicateHits, dedupeRadiusFromTemplate } from '../../utils/autoSymbolDedupe.js'
 import { savePlanAnnotations, getPlanAnnotations } from '../../data/planStore.js'
 import { createMarker } from '../../utils/markerModel.js'
 import { renderPageImageData } from '../../utils/templateMatching.js'
@@ -972,6 +973,9 @@ export default function PdfViewerPanel({ file, style, planId, projectId, onCreat
   useEffect(() => {
     const h = (e) => {
       if (calibDialog) return
+      // Gépelés közben (pl. „Címke…” mező) ne váltson eszközt és ne vonja vissza a markereket
+      const tgt = e.target
+      if (tgt && (tgt.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tgt.tagName))) return
       if (e.key === 'Escape') { setActiveTool(null); activeStartRef.current = null; drawOverlay() }
       if (e.key === 'c' || e.key === 'C') setActiveTool(t => t === 'count' ? null : 'count')
       if (e.key === 'm' || e.key === 'M') setActiveTool(t => t === 'measure' ? null : 'measure')
@@ -1261,7 +1265,15 @@ export default function PdfViewerPanel({ file, style, planId, projectId, onCreat
           const color = asm ? (ASM_COLORS_MAP[asm.category] || '#9CA3AF') : (SPECIAL_COLORS[autoSymbolCategory] || COUNT_CATEGORIES.find(c => c.key === autoSymbolCategory)?.color || '#71717A')
           const resolvedCategory = asm ? resolveCountCategory(asm.id, assembliesProp) : autoSymbolCategory
           const label = autoSymbolLabel.trim() || asm?.name || COUNT_CATEGORIES.find(c => c.key === autoSymbolCategory)?.label || 'Auto szimbólum'
-          for (const hit of accepted) {
+          // Ismételt keresésnél ne számoljuk duplán a már felvett szimbólumokat (H6)
+          const { kept, skipped } = filterDuplicateHits(accepted, markersRef.current, {
+            pageNum,
+            asmId: asm ? asm.id : null,
+            category: resolvedCategory,
+            minDist: dedupeRadiusFromTemplate(autoSymbolTemplateRef.current, 300 / 72),
+          })
+          if (skipped > 0) console.info(`[AutoSymbol] ${skipped} találat kihagyva: már van marker a helyén`)
+          for (const hit of kept) {
             markersRef.current.push(createMarker({
               x: hit.x, y: hit.y, pageNum,
               category: resolvedCategory,
