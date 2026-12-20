@@ -31,6 +31,7 @@ import { quoteDisplayTotals } from './utils/quoteDisplayTotals.js'
 import { generateBOMRows, exportBOM } from './utils/bomExport.js'
 import { createQuote } from './utils/createQuote.js'
 import { seedDemoData } from './data/demoSeed.js'
+import { numberOr } from './utils/numberOr.js'
 
 // ─── Colors ───────────────────────────────────────────────────────────────────
 const C = {
@@ -751,7 +752,7 @@ function SaaSShell() {
       clientName: '',
       outputMode: planPrjDefault,
       pricing: p,
-      pricingParams: { hourlyRate: meta.calcHourlyRate || 9000, markupPct: meta.calcMarkup || 0, markupType: meta.calcMarkupType || settings?.labor?.markup_type || 'markup' },
+      pricingParams: { hourlyRate: numberOr(meta.calcHourlyRate, 9000), markupPct: meta.calcMarkup || 0, markupType: meta.calcMarkupType || settings?.labor?.markup_type || 'markup' },
       settings,
       overrides: {
         items: (meta.calcPricingLines || []).map(item => ({

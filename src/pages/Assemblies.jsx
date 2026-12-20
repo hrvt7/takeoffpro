@@ -6,6 +6,7 @@ import { saveAssembliesRemote } from '../supabase.js'
 import { getAssemblyCategoriesForTrade } from '../data/trades.js'
 import { ViewToggle, DraggableCardWrapper, ListTable, ListRow, useDraggableOrder } from '../components/CardGrid.jsx'
 import { CATALOG_GRID_STYLE, catalogCardShell, CARD_HEADER_STYLE, CARD_TITLE_STYLE, CARD_DESC_STYLE, CARD_DIVIDER_STYLE, CARD_STAT_LABEL, CARD_CODE_STYLE } from '../components/catalogCardStyles.js'
+import { numberOr } from '../utils/numberOr.js'
 
 // ─── Assembly Editor v3.0 – Grid + Modal ──────────────────────────────────────
 
@@ -329,7 +330,7 @@ function calcAssemblyPrice(assembly) {
   const allMaterials = loadMaterials()
   const allWorkItems = loadWorkItems()
   const settings = loadSettings()
-  const hourlyRate = settings?.labor?.hourly_rate || 9000
+  const hourlyRate = numberOr(settings?.labor?.hourly_rate, 9000)
 
   let materialCost = 0
   let laborMinutes = 0

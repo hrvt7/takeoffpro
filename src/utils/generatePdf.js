@@ -15,6 +15,7 @@ const fmtDate = iso => {
 
 import { groupItemsBySystem, groupItemsByFloor, OUTPUT_MODE_NOTES } from '../data/quoteDefaults.js'
 import { quoteDisplayTotals } from './quoteDisplayTotals.js'
+import { numberOr } from './numberOr.js'
 
 const WALL_LABELS = { drywall: 'GK', ytong: 'Ytong', brick: 'Tégla', concrete: 'Beton' }
 
@@ -44,7 +45,7 @@ export function buildQuoteHtml(quote, settings, detailLevel = 'summary', outputM
   const validity  = parseInt(qSettings.validity_days) || 30
   const createdAt = quote.createdAt || new Date().toISOString()
   const validUntil = new Date(new Date(createdAt).getTime() + validity * 86400000)
-  const hourlyRate = Number(quote.pricingData?.hourlyRate) || 9000
+  const hourlyRate = numberOr(quote.pricingData?.hourlyRate, 9000)
 
   // ── Per-component amounts for transparent breakdown ──────────────────────
   // Derive laborCardVal from dNet so markup/margin mode is always consistent

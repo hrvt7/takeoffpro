@@ -9,6 +9,7 @@ import { createQuoteShare } from '../supabase.js'
 import { OUTPUT_MODE_INCLEXCL, OUTPUT_MODE_NOTES, GROUP_BY_OPTIONS, GROUP_BY_LABELS, groupItemsBySystem, groupItemsByFloor } from '../data/quoteDefaults.js'
 import ManualRowEditor from './ManualRowEditor.jsx'
 import { computeManualTotals, materializeManualRowsToItems } from '../utils/manualPricingRow.js'
+import { numberOr } from '../utils/numberOr.js'
 
 const PDF_LEVELS = [
   { key: 'compact',  label: 'Tömör',       icon: '▣', desc: 'Összesítő, KPI-k, pénzügyi táblázat' },
@@ -39,7 +40,7 @@ export default function QuoteView({ quote, settings, session, onBack, onStatusCh
   const [editClientTax, setEditClientTax] = useState(quote.clientTaxNumber || '')
   const [editClientEmail, setEditClientEmail] = useState(quote.clientEmail || '')
   const [editProjectAddr, setEditProjectAddr] = useState(quote.projectAddress || '')
-  const [editRate, setEditRate] = useState(Number(quote.pricingData?.hourlyRate) || 9000)
+  const [editRate, setEditRate] = useState(numberOr(quote.pricingData?.hourlyRate, 9000))
   const [editMarkup, setEditMarkup] = useState(((quote.pricingData?.markup_pct) || 0) * 100)
   const [editInclusions, setEditInclusions] = useState(quote.inclusions ?? OUTPUT_MODE_INCLEXCL[quote.outputMode || 'combined']?.inclusions ?? '')
   const [editExclusions, setEditExclusions] = useState(quote.exclusions ?? OUTPUT_MODE_INCLEXCL[quote.outputMode || 'combined']?.exclusions ?? '')
@@ -60,7 +61,7 @@ export default function QuoteView({ quote, settings, session, onBack, onStatusCh
       setEditClientTax(quote.clientTaxNumber || '')
       setEditClientEmail(quote.clientEmail || '')
       setEditProjectAddr(quote.projectAddress || '')
-      setEditRate(Number(quote.pricingData?.hourlyRate) || 9000)
+      setEditRate(numberOr(quote.pricingData?.hourlyRate, 9000))
       setEditMarkup(((quote.pricingData?.markup_pct) || 0) * 100)
       setOutputMode(quote.outputMode || 'combined')
       setGroupBy(quote.groupBy || 'none')
@@ -76,7 +77,7 @@ export default function QuoteView({ quote, settings, session, onBack, onStatusCh
   // ── Derived pricing from editable rate + markup ────────────────────────────
   const vatPct = quote.vatPercent != null ? Number(quote.vatPercent) : (settings?.labor?.vat_percent != null ? Number(settings.labor.vat_percent) : 27)
   // Guard: empty input falls back to stored rate, then 9000 — prevents silent zero labor
-  const effectiveRate = editRate === '' ? (Number(quote.pricingData?.hourlyRate) || 9000) : Number(editRate)
+  const effectiveRate = editRate === '' ? (numberOr(quote.pricingData?.hourlyRate, 9000)) : Number(editRate)
 
   // ── Dirty check (normalized numeric comparison) ────────────────────────────
   const isDirty = editName !== (quote.projectName || '')
@@ -85,7 +86,7 @@ export default function QuoteView({ quote, settings, session, onBack, onStatusCh
     || editClientTax !== (quote.clientTaxNumber || '')
     || editClientEmail !== (quote.clientEmail || '')
     || editProjectAddr !== (quote.projectAddress || '')
-    || effectiveRate !== (Number(quote.pricingData?.hourlyRate) || 9000)
+    || effectiveRate !== (numberOr(quote.pricingData?.hourlyRate, 9000))
     || Math.abs(Number(editMarkup) - ((quote.pricingData?.markup_pct || 0) * 100)) > 0.001
     || outputMode !== (quote.outputMode || 'combined')
     || groupBy !== (quote.groupBy || 'none')

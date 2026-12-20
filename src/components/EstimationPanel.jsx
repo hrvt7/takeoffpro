@@ -3,6 +3,7 @@ import { COUNT_CATEGORIES, CABLE_TRAY_COLOR } from './DxfViewer/DxfToolbar.jsx'
 import { loadAssemblies, loadMaterials, loadWorkItems, loadSettings, trackAsmUsage } from '../data/store.js'
 import { calcProductivityFactor, getComponentQty } from '../data/workItemsDb.js'
 import { saveCategoryAssemblyDefault } from '../data/categoryAssemblyMap.js'
+import { numberOr } from '../utils/numberOr.js'
 
 const C = {
   bg: '#09090B', bgCard: '#111113', border: '#1E1E22',
@@ -276,7 +277,7 @@ export default function EstimationPanel({
     const cableCostPm  = quoteOverrides._cablePricePerM ?? 800
     const cableCost    = cableTotal * cableCostPm
     const laborHours   = totalLaborMinutes / 60
-    const defaultLaborRate = settings?.labor?.hourly_rate || 9000
+    const defaultLaborRate = numberOr(settings?.labor?.hourly_rate, 9000)
     const laborRate    = quoteOverrides._laborRate ?? defaultLaborRate
     const laborCost    = laborHours * laborRate
 

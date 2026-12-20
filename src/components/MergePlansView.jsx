@@ -12,6 +12,7 @@ import { normalizeMarker } from '../utils/markerModel.js'
 import { createBundle, checkBundleStaleness, staleReasonLabel } from '../utils/bundleModel.js'
 import { saveBundle, listBundles, getBundle, deleteBundle } from '../data/bundleStore.js'
 import { getPlanFloor, getPlanDiscipline } from '../utils/planMetaAccessors.js'
+import { numberOr } from '../utils/numberOr.js'
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MergePlansView — Combine annotations from multiple plans into one estimate
@@ -305,7 +306,7 @@ function ManualMergeTab({ plans, onCreateQuote, onSwitchToDxf, onSaveBundle, act
 
   const costEstimate = useMemo(() => {
     const settings  = loadSettings()
-    const hourlyRate = Number(settings?.labor?.hourly_rate) || 9000
+    const hourlyRate = numberOr(settings?.labor?.hourly_rate, 9000)
     const vatPct     = settings?.labor?.vat_percent != null ? Number(settings.labor.vat_percent) : 27
 
     const takeoffRows = Object.entries(countByCategory)
@@ -622,7 +623,7 @@ function DxfAnalysisTab({ plans, onCreateQuote, onSaveBundle, activeBundleId, on
   // Cost estimate for DXF — uses the shared computePricing engine (same as TakeoffWorkspace)
   const costEstimate = useMemo(() => {
     const settings = loadSettings()
-    const hourlyRate = Number(settings?.labor?.hourly_rate) || 9000
+    const hourlyRate = numberOr(settings?.labor?.hourly_rate, 9000)
     const vatPct     = settings?.labor?.vat_percent != null ? Number(settings.labor.vat_percent) : 27
 
     // Convert assemblyType→count map into takeoffRows format
@@ -658,7 +659,7 @@ function DxfAnalysisTab({ plans, onCreateQuote, onSaveBundle, activeBundleId, on
 
     // Per-row breakdown using computePricing per assembly type
     const settings = loadSettings()
-    const hourlyRate = Number(settings?.labor?.hourly_rate) || 9000
+    const hourlyRate = numberOr(settings?.labor?.hourly_rate, 9000)
     const dataRows = rows.map(row => {
       const asmId = assignments[row.assemblyType]
       if (!asmId) return [row.label, row.total, 'db', 0, 0, 0, 0, 0]
@@ -1129,7 +1130,7 @@ function PdfRecognitionTab({ plans, onCreateQuote, onSaveBundle, activeBundleId,
   // Cost estimate: computePricing (same engine as TakeoffWorkspace + DxfAnalysisTab)
   const costEstimate = useMemo(() => {
     const settings = loadSettings()
-    const hourlyRate = Number(settings?.labor?.hourly_rate) || 9000
+    const hourlyRate = numberOr(settings?.labor?.hourly_rate, 9000)
     const vatPct     = settings?.labor?.vat_percent != null ? Number(settings.labor.vat_percent) : 27
 
     // Build takeoffRows: each PDF-recognised type + user assignment overrides
